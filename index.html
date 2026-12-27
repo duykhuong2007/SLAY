@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StepHi quản lý học viên</title>
+<meta name="claude:search" content="Ứng dụng điện thoại quản lý học viên môn StepHi của cơ sở SLAY. Ghi học viên, số điện thoại, ca tập, huấn luyện viên, ngày đăng ký, học phí và xem doanh thu theo tháng.">
+<style>
+:root{--bg:#0d0b07;--card:#1b170e;--ink:#fff8e6;--mute:#cdbf95;--line:#5a4a1c;--main:#ffc21a;--on:#140f00;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:40px;margin:0;color:var(--main);font-style:italic}h2{font-size:18px;margin:24px 0 8px}
+input,button,textarea{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:8px}
+.go{background:var(--main);color:var(--on);border:0;font-weight:600}
+.big{font-size:34px;font-weight:700;color:var(--main)}
+.hv{padding:10px 0;border-bottom:1px solid var(--line)}
+.hv small{display:block;color:var(--mute)}
+.hv button{width:auto;padding:4px 12px;margin:6px 6px 0 0}
+label{font-size:14px;color:var(--mute)}
+</style></head><body><main>
+<h1>SLAY</h1>
+<div>Quản lý học viên môn StepHi</div>
+<label>Từ tháng <input type="month" id="from"></label><label>Đến tháng <input type="month" id="to"></label>
+<div class="big" id="total"></div>
+<div id="by"></div>
+<h2>Lương huấn luyện viên</h2>
+<input id="newCoach" placeholder="Tên huấn luyện viên mới"><button id="addCoach">Thêm huấn luyện viên</button>
+<datalist id="coaches"></datalist>
+<div id="salary"></div>
+<h2 id="formTitle">Đăng ký học viên</h2>
+<input id="name" placeholder="Họ tên học viên">
+<input id="phone" type="tel" placeholder="Số điện thoại">
+<select id="shift" style="width:100%;padding:10px;font:inherit;margin-bottom:8px"><option value="">Chọn ca học</option>
+<optgroup label="Thứ 2 đến thứ 6"><option>T2–T6 ca 1 (05:00–06:00)</option><option>T2–T6 ca 2 (07:45–08:45)</option><option>T2–T6 ca 3 (09:15–10:15)</option><option>T2–T6 ca 4 (15:00–16:00)</option><option>T2–T6 ca 5 (17:15–18:15)</option><option>T2–T6 ca 6 (19:00–20:00)</option></optgroup>
+<optgroup label="Thứ 7"><option>T7 ca 1 (08:30–09:30)</option><option>T7 ca 2 (16:00–17:00)</option></optgroup>
+<optgroup label="Hình thức khác"><option>Kèm riêng 1:1</option><option>Online</option></optgroup></select>
+<input id="coach" list="coaches" placeholder="Huấn luyện viên">
+<label>Ngày đăng ký vào ca <input id="date" type="date"></label>
+<label>Thẻ hết hạn ngày <input id="end" type="date"></label>
+<label>Thu phí <select id="feeType" style="width:100%;padding:10px;font:inherit;margin-bottom:8px"><option value="600000">600.000 ₫</option><option value="other">Số tiền khác</option></select></label>
+<input id="fee" type="number" inputmode="numeric" min="0" placeholder="Nhập số tiền (đồng)">
+<button class="go" id="add">Lưu học viên</button>
+<div id="msg" role="status"></div>
+<h2>Cần nhắc</h2><div id="warn"></div>
+<h2>Danh sách đăng ký</h2>
+<input id="q" placeholder="Tìm theo tên, số điện thoại, ca, HLV">
+<div id="list"></div>
+<h2>Sao lưu dữ liệu</h2>
+<textarea id="bk" rows="3" placeholder="Bấm “Tạo bản sao lưu” rồi chép chữ ở đây vào Ghi chú. Muốn khôi phục thì dán lại."></textarea>
+<button id="exp">Tạo bản sao lưu</button><button id="imp">Khôi phục từ bản sao lưu</button>
+<h2>Thay nền</h2>
+<label>Màu nền <select id="theme" style="width:100%;padding:10px;font:inherit;margin-bottom:8px"><option value="fresh">Năng động tươi mới (mặc định)</option><option value="#0d0b07">Đen</option><option value="#2a0a1c">Hồng đậm</option><option value="#170c30">Tím đậm</option><option value="#071a2e">Xanh đậm</option></select></label>
+<label>Chọn ảnh làm nền <input id="photo" type="file" accept="image/*"></label>
+<button id="noBg">Trở về nền mặc định</button><div id="bgMsg" role="status"></div>
+</main>
+<script>
+const KEY='stephi',$=id=>document.getElementById(id),F=['name','phone','shift','coach','date','fee','end'];
+let data=[],editing=null;
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const vnd=n=>n.toLocaleString('vi-VN')+' ₫';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('msg').textContent=t;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch(e){say('Không lưu được trên máy này.');return false}}
+function draw(){
+ const m=data.filter(x=>{const k=x.date.slice(0,7);return k>=$('from').value&&k<=$('to').value});
+ salary(m);
+ warn();
+ $('total').textContent=vnd(m.reduce((t,x)=>t+x.fee,0));
+ const g={};m.forEach(x=>g[x.coach]=(g[x.coach]||0)+x.fee);
+ $('by').innerHTML='<div><b>Tổng doanh thu từ trước đến nay: '+vnd(data.reduce((t,x)=>t+x.fee,0))+'</b></div>'+m.length+' lượt đăng ký trong kỳ đã chọn'+Object.entries(g).map(([k,v])=>`<div>HLV ${esc(k)}: ${vnd(v)}</div>`).join('');
+ const q=$('q').value.toLowerCase();
+ $('list').innerHTML=data.filter(x=>[x.name,x.phone,x.shift,x.coach].join(' ').toLowerCase().includes(q))
+ .sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="hv"><b>${esc(x.name)}</b>
+ <small>${esc(x.phone)}, ca ${esc(x.shift)}, HLV ${esc(x.coach)}</small>
+ <small>${x.date.split('-').reverse().join('/')}, ${vnd(x.fee)}${x.end?', hạn '+x.end.split('-').reverse().join('/'):''}</small>
+ <button data-a="edit" data-id="${x.id}">Sửa</button><button data-a="renew" data-id="${x.id}">Gia hạn</button><button data-a="del" data-id="${x.id}">Xóa</button></div>`).join('')||'Chưa có học viên.';
+}
+let cfg={rate:0,pct:0,ca:{}};
+try{cfg=JSON.parse(localStorage.getItem('stephi-luong'))||cfg}catch(e){}
+function keep(){try{localStorage.setItem('stephi-luong',JSON.stringify(cfg))}catch(e){say('Không lưu được trên máy này.')}}
+function salary(m){
+ if($('from').value>$('to').value){$('salary').textContent='Tháng bắt đầu phải trước tháng kết thúc.';return}
+ const names=[...new Set([...(cfg.list||[]),...data.map(x=>x.coach)])];let all=0;
+ $('coaches').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+ const html=names.map(n=>{
+  const L=m.filter(x=>x.coach===n),rev=L.reduce((t,x)=>t+x.fee,0),s={};
+  L.forEach(x=>s[x.shift]=(s[x.shift]||0)+x.fee);
+  const k=n+'|'+$('from').value+'|'+$('to').value,c=cfg.ca[k]||0,p=(cfg.per||{})[n]||cfg,pay=Math.round(c*p.rate+rev*p.pct/100);all+=pay;
+  return `<div class="hv" data-rev="${rev}"><b>HLV ${esc(n)}</b>${Object.entries(s).map(([a,v])=>`<small>Ca ${esc(a)}: học phí ${vnd(v)}</small>`).join('')}
+  <label style="display:block">Tiền mỗi ca <span style="display:flex;align-items:center;gap:4px"><input type="number" inputmode="numeric" min="0" max="999" placeholder="150" style="width:90px;text-align:right" data-f="rate" data-n="${esc(n)}" value="${p.rate?p.rate/1000:''}"><b>.000 ₫</b></span></label>
+  <label>Phần trăm học phí (%) <input type="number" inputmode="decimal" min="0" max="100" data-f="pct" data-n="${esc(n)}" value="${p.pct}"></label>
+  <label>Số ca đã dạy trong kỳ <input type="number" inputmode="numeric" min="0" data-k="${esc(k)}" value="${c}"></label><div>Lương: <b data-pay="${pay}">${vnd(pay)}</b></div></div>`}).join('');
+ $('salary').innerHTML=html+(names.length?`<p>Tổng lương: <b data-all>${vnd(all)}</b></p>`:'Chưa có huấn luyện viên.')}
+$('salary').onfocusin=e=>{if(e.target.select)e.target.select()};
+$('salary').oninput=e=>{
+ const t=e.target,{f,n,k}=t.dataset,v=Math.max(0,Number(t.value))*(f=='rate'?1000:1);
+ if(f){cfg.per=cfg.per||{};cfg.per[n]=cfg.per[n]||{rate:cfg.rate,pct:cfg.pct};cfg.per[n][f]=f=='pct'?Math.min(100,v):v}else cfg.ca[k]=v;
+ keep();
+ const card=t.closest('.hv'),val=s=>Number(card.querySelector(s).value)||0;
+ const pay=Math.round(Math.max(0,val('[data-k]'))*Math.max(0,val('[data-f=rate]'))*1000+card.dataset.rev*Math.min(100,Math.max(0,val('[data-f=pct]')))/100);
+ const out=card.querySelector('[data-pay]');out.dataset.pay=pay;out.textContent=vnd(pay);
+ $('salary').querySelector('[data-all]').textContent=vnd([...$('salary').querySelectorAll('[data-pay]')].reduce((a,x)=>a+Number(x.dataset.pay),0))};
+$('addCoach').onclick=()=>{const n=$('newCoach').value.trim();if(!n)return;cfg.list=[...new Set([...(cfg.list||[]),n])];keep();$('newCoach').value='';draw()};
+function warn(){
+ const o={};[...data].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id).forEach(x=>o[x.name+'|'+x.phone]=x);
+ const soon=new Date(Date.parse(today())+7*864e5).toISOString().slice(0,10);
+ $('warn').innerHTML=Object.values(o).filter(x=>x.end&&x.end<=soon).map(x=>`<div class="hv"><b>${esc(x.name)}</b><small>${x.end<today()?'Thẻ đã hết hạn':'Sắp hết thẻ'}, ${esc(x.phone)}</small></div>`).join('')||'Không có ai.'}
+function reset(){editing=null;F.forEach(f=>$(f).value='');$('date').value=today();$('fee').value=600000;syncFee();$('formTitle').textContent='Đăng ký học viên'}
+function syncFee(){const std=$('fee').value==='600000';$('feeType').value=std?'600000':'other';$('fee').hidden=std}
+$('shift').onchange=()=>{
+ if(['Kèm riêng 1:1','Online'].includes($('shift').value)){$('feeType').value='other';$('fee').value='';$('fee').hidden=false}
+ else if(!$('fee').value){$('fee').value=600000;syncFee()}};
+$('feeType').onchange=()=>{const std=$('feeType').value==='600000';$('fee').value=std?600000:'';$('fee').hidden=std};
+$('add').onclick=()=>{
+ const r={};F.forEach(f=>r[f]=$(f).value.trim());
+ if(F.some(f=>!r[f])||!(Number(r.fee)>=0))return say('Hãy điền đủ các ô.');
+ r.fee=Number(r.fee);r.id=editing||Date.now();
+ data=data.filter(x=>x.id!==r.id).concat(r);
+ if(save())say('Đã lưu '+r.name+'.');
+ reset();draw()};
+$('list').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const x=data.find(y=>y.id==b.dataset.id),a=b.dataset.a;
+ if(a=='del'){
+  if(b.textContent!='Chắc chắn?'){b.textContent='Chắc chắn?';return}
+  data=data.filter(y=>y!==x);save();reset();draw();return}
+ reset();F.forEach(f=>$(f).value=x[f]);syncFee();
+ if(a=='edit'){editing=x.id;$('formTitle').textContent='Sửa thông tin'}
+ else{$('date').value=today();$('formTitle').textContent='Gia hạn cho '+x.name}
+ $('formTitle').scrollIntoView()};
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(data);$('bk').select()};
+$('imp').onclick=()=>{
+ try{const d=JSON.parse($('bk').value);
+  if(!Array.isArray(d)||!d.every(x=>x.id&&typeof x.date=='string'&&typeof x.fee=='number'))throw 0;
+  const ids=new Set(d.map(x=>x.id));
+  data=data.filter(x=>!ids.has(x.id)).concat(d);save();draw();say('Đã khôi phục.')}
+ catch(e){say('Bản sao lưu không đúng.')}};
+$('from').value=$('to').value=today().slice(0,7);
+$('from').oninput=$('to').oninput=$('q').oninput=draw;
+reset();draw();
+let bg={color:'fresh',img:''};
+try{bg=JSON.parse(localStorage.getItem('stephi-nen'))||bg}catch(e){}
+function paint(){
+ const fresh=bg.color==='fresh',el=document.documentElement.style;
+ el.setProperty('--bg',fresh?'#6a1b9a':bg.color);
+ el.setProperty('--mute',fresh&&!bg.img?'#ffe9c4':'#cdbf95');
+ document.body.style.background=bg.img?`linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72)),url(${bg.img}) center/cover fixed`:fresh?'linear-gradient(160deg,#c2185b,#6a1b9a 50%,#1f3a93) fixed':bg.color;
+ $('theme').value=bg.color}
+function keepBg(){paint();try{localStorage.setItem('stephi-nen',JSON.stringify(bg));$('bgMsg').textContent='Đã đổi nền.'}catch(e){$('bgMsg').textContent='Không lưu được nền trên máy này.'}}
+$('theme').onchange=()=>{bg={color:$('theme').value,img:''};keepBg()};
+$('noBg').onclick=()=>{bg={color:'fresh',img:''};$('photo').value='';keepBg()};
+$('photo').onchange=()=>{
+ const file=$('photo').files[0];if(!file)return;
+ const r=new FileReader();
+ r.onload=()=>{const im=new Image();
+  im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');
+   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+   bg.img=c.toDataURL('image/jpeg',.75);keepBg()};
+  im.onerror=()=>$('bgMsg').textContent='Không mở được ảnh này.';
+  im.src=r.result};
+ r.readAsDataURL(file)};
+paint();
+</script></body></html>
